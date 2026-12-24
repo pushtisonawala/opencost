@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: burner
+  namespace: default
+spec:
+  restartPolicy: Never
+  containers:
+    - name: burner
+      image: python:3.12-alpine
+      resources:
+        requests:
+          cpu: "100m"
+        limits:
+          cpu: "1"
+      command: ["python3", "-u", "-c"]
+      args:
+        - |
+          import random, threading, time
+
+          def burn_until(t):
+              while time.time() < t:
+                  pass
+
+          def workload():
+              random.seed(7)
+              while True:
+                  # 5s busy / 10s idle, with an occasional longer 20s spike
+                  on = 20 if random.random() < 0.05 else 5
+                  burn_until(time.time() + on)
+                  time.sleep(10)
+
+          threading.Thread(target=workload, daemon=True).start()
+
+          def usage_usec():
+              with open("/sys/fs/cgroup/cpu.stat") as f:
+                  for line in f:
+                      k, v = line.split()
+                      if k == "usage_usec":
+                          return int(v)
+
+          print("ts,usage_usec", flush=True)
+          nxt = time.time()
+          while True:
+              print(f"{time.time():.3f},{usage_usec()}", flush=True)
+              nxt += 1
+              time.sleep(max(0, nxt - time.time()))
